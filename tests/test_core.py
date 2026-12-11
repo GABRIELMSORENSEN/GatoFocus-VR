@@ -18,7 +18,8 @@ class FocusTests(unittest.TestCase):
     def test_waits_before_locking(self):
         tracker = FocusTracker()
         self.assertIsNone(tracker.update([person()], 0))
-        self.assertIsNone(tracker.update([person()], .4))
+        self.assertIsNone(tracker.update([person()], .1))
+        self.assertIsNotNone(tracker.update([person()], .2))
         self.assertIsNotNone(tracker.update([person()], .7))
         self.assertEqual(tracker.generation, 1)
 

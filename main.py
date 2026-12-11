@@ -24,9 +24,15 @@ def main():
         return
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", action="store_true")
+    parser.add_argument("--self-test", action="store_true", help="Verify bundled model inference without capture or OSC")
     args = parser.parse_args()
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
     try:
+        if args.self_test:
+            from gatofocus.verify import package_check
+            if not package_check(root,DATA):
+                raise SystemExit(1)
+            return
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL
         from gatofocus.ui import App
         App(root, args.start).mainloop()

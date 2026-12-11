@@ -33,6 +33,7 @@ class Detector:
             grids.append(np.stack((xx, yy), axis=-1).reshape(-1, 2))
             strides.append(np.full((xx.size, 1), stride))
         self.grid, self.strides = np.concatenate(grids), np.concatenate(strides)
+        self.input_name = self.session.get_inputs()[0].name
 
     def detect(self, image, threshold=.27):
         # Official non-legacy YOLOX preprocessing: BGR, values 0..255, top-left letterbox.
@@ -42,7 +43,7 @@ class Detector:
         rw, rh = max(1, int(w * ratio)), max(1, int(h * ratio))
         canvas[:rh, :rw] = cv2.resize(image, (rw, rh))
         inp = np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], dtype=np.float32)
-        raw = self.session.run(None, {self.session.get_inputs()[0].name: inp})[0][0]
+        raw = self.session.run(None, {self.input_name: inp})[0][0]
         scores = raw[:, 4] * raw[:, 5]  # COCO class zero: person
         keep = scores >= threshold
         if not np.any(keep):
@@ -87,6 +88,7 @@ def gaze_angles(point, projection=(-1., 1., -1., 1.), rotation=None):
 @dataclass
 class FocusTracker:
     dwell: float = .65
+    acquire_dwell: float = .18
     radius: float = 28.
     target: Person | None = None
     last_seen: float = 0.
@@ -129,7 +131,7 @@ class FocusTracker:
                     self.candidate, self.candidate_since = best, now
                 else:
                     self.candidate = best
-                if now - self.candidate_since >= self.dwell:
+                if now - self.candidate_since >= (self.acquire_dwell if self.target is None else self.dwell):
                     self.target, self.last_seen = best, now
                     self.candidate = None
                     self.generation += 1
@@ -138,3 +140,105 @@ class FocusTracker:
         else:
             self.candidate = None
         return self.target
+
+
+class MotionFollower:
+    """Sparse, forward/backward checked optical flow; never invents new detections.
+
+    Its lifetime is bounded by the next real detector pass. Rejected flow forces
+    detection immediately instead of extrapolating a stale target.
+    """
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.gray = self.points = self.box = None
+
+    @staticmethod
+    def grayscale(frame):
+        h, w = frame.shape[:2]
+        return cv2.cvtColor(cv2.resize(frame, (320, max(32, round(320*h/w)))), cv2.COLOR_BGR2GRAY)
+
+    def seed(self, frame, target):
+        self.reset()
+        if target is None:
+            return
+        self.gray = self.grayscale(frame)
+        h, w = self.gray.shape
+        mask = np.zeros_like(self.gray)
+        x1, y1, x2, y2 = (target.box * [w,h,w,h]).astype(int)
+        mask[max(0,y1):min(h,y2), max(0,x1):min(w,x2)] = 255
+        self.points = cv2.goodFeaturesToTrack(self.gray, 45, .02, 5, mask=mask)
+        self.box = target.box.copy()
+
+    def follow(self, frame):
+        if self.points is None or len(self.points) < 5:
+            return None
+        gray = self.grayscale(frame)
+        if gray.shape != self.gray.shape:
+            self.reset()
+            return None
+        opts = dict(winSize=(15,15), maxLevel=2,
+                    criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 12, .03))
+        moved, ok, _ = cv2.calcOpticalFlowPyrLK(self.gray, gray, self.points, None, **opts)
+        if moved is None:
+            self.reset()
+            return None
+        back, valid, _ = cv2.calcOpticalFlowPyrLK(gray, self.gray, moved, None, **opts)
+        if back is None:
+            self.reset()
+            return None
+        good = (ok.ravel() > 0) & (valid.ravel() > 0) & (np.linalg.norm(back-self.points, axis=2).ravel() < 1.2)
+        if good.sum() < 5:
+            self.reset()
+            return None
+        delta = (moved-self.points)[good,0]
+        shift = np.median(delta, axis=0)
+        coherent = np.linalg.norm(delta-shift, axis=1) < 3.
+        if coherent.sum() < 5 or np.linalg.norm(shift) > 45:
+            self.reset()
+            return None
+        h,w = gray.shape
+        box = self.box + np.tile(shift/[w,h], 2)
+        if not np.isfinite(box).all() or np.any(box[:2] < 0) or np.any(box[2:] > 1):
+            self.reset()
+            return None
+        self.gray, self.points, self.box = gray, moved[good][coherent], box
+        return box.copy()
+
+
+class MultiPersonTracker:
+    """Short-lived local IDs for selectable people; never infer identities."""
+    def __init__(self):
+        self.tracks = {}
+        self.next_id = 1
+
+    def reset(self):
+        self.tracks.clear()
+
+    def update(self, people, now):
+        active = {key:value for key,value in self.tracks.items() if now-value['seen'] < 3.0}
+        pairs = []
+        for key,track in active.items():
+            for index,person in enumerate(people):
+                iou = overlap(track['box'],person.box)
+                distance = float(np.linalg.norm((track['box'][:2]+track['box'][2:]-person.box[:2]-person.box[2:])*.5))
+                if iou > .03 or distance < .20:
+                    pairs.append((iou-distance*.3,key,index))
+        assigned, used = {},set()
+        for _,key,index in sorted(pairs,reverse=True):
+            if key not in assigned and index not in used:
+                assigned[key]=index; used.add(index)
+        output = {}
+        for key,index in assigned.items():
+            person=people[index]
+            self.tracks[key]={'box':person.box.copy(),'seen':now}
+            output[key]=person
+        for index,person in enumerate(people):
+            if index not in used:
+                key=f"p{self.next_id:03d}"
+                self.next_id+=1
+                self.tracks[key]={'box':person.box.copy(),'seen':now}
+                output[key]=person
+        self.tracks={key:value for key,value in self.tracks.items() if now-value['seen'] < 3.0}
+        return output

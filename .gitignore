@@ -9,6 +9,10 @@ runtime/
 vendor/openvr/*.dll
 vendor/openvr/*.lib
 models/*.onnx
+models/*.task
 *.spec
 *.log
 premium-audit.json
+
+build-output/
+premium-ui.json

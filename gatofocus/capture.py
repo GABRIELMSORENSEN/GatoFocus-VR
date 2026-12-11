@@ -14,7 +14,7 @@ class NoFrame(RuntimeError):
 
 
 class DesktopCapture:
-    def __init__(self, fps=6):
+    def __init__(self, fps=30):
         self.fps = fps
         self.opened = False
         self.control = None
@@ -81,9 +81,10 @@ class DesktopCapture:
         if ctypes.windll.user32.IsIconic(ctypes.c_void_p(self.hwnd)):
             raise NoFrame("Restaure a janela do VRChat. O GatoFocus pode ficar minimizado.")
         with self.lock:
-            if self.image is None or time.monotonic() - self.timestamp > 1.5:
+            if self.image is None or time.monotonic() - self.timestamp > .35:
                 raise NoFrame("Aguardando um quadro novo da janela do VRChat.")
             image = self.image.copy()
+            self.last_frame_time = self.timestamp
         # Desktop view has configurable FOV. 60 degrees vertical is the initial calibration.
         tangent = np.tan(np.radians(60 / 2))
         horizontal = tangent * image.shape[1] / image.shape[0]

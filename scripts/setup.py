@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "assets/dependencies.json").read_text())
 revision = manifest["openvr_revision"]
 paths = {"models/yolox_nano.onnx": manifest["model_url"],
+         "models/face_landmarker.task": manifest["face_model_url"],
+         "models/gesture_recognizer.task": manifest["gesture_model_url"],
+         "models/pose_landmarker_lite.task": manifest["pose_model_url"],
          "vendor/openvr/openvr.h": f"https://raw.githubusercontent.com/ValveSoftware/openvr/{revision}/headers/openvr.h",
          "vendor/openvr/openvr_api.dll": f"https://raw.githubusercontent.com/ValveSoftware/openvr/{revision}/bin/win64/openvr_api.dll",
          "vendor/openvr/openvr_api.lib": f"https://raw.githubusercontent.com/ValveSoftware/openvr/{revision}/lib/win64/openvr_api.lib"}

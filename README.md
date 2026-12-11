@@ -2,6 +2,84 @@
 
 # Olhar por estimativa para VRChat
 
+## Novidades 0.4.0 — rosto e olhos expressivos
+
+- **Face tracking por estimativa, sem webcam:** usa os mesmos modelos locais de rosto, gestos e corpo do MimoTrack para analisar a pessoa escolhida na imagem do jogo.
+- **Automático:** reage a pistas visuais reconhecidas (sorriso, sobrancelhas franzidas, boca/olhos de surpresa, paz, palma, polegar ou coração). A decisão usa regras explícitas sobre a saída dos modelos; não interpreta conversas nem mede seu estado emocional.
+- **Manual:** escolha Deboche, Bravo, Sorriso, Surpresa, Triste, Carinho, Tímido, Curioso ou Piscar. “Voltar ao neutro” libera a expressão. Deboche e piscar terminam automaticamente; os demais ficam até trocar, neutralizar ou pausar.
+- **Deboche:** arco de olhos para cima e para o lado, sobrancelhas franzidas, olhos semicerrados e boca pressionada. Timidez combina sorriso com olhar de lado; tristeza abaixa o olhar; curiosidade levanta uma sobrancelha.
+- **Olhos estáveis:** zona de estabilidade, limites de velocidade/aceleração e transições suaves. Sem tremor aleatório. Novas configurações usam olhos sincronizados; configurações antigas de olhos independentes são preservadas.
+- **Rosto detalhado:** foco no centro dos olhos, em cada olho, nariz ou boca. São usados 478 pontos e 52 coeficientes do Face Landmarker quando o rosto é reconhecido. Pontos faciais/corporais ausentes não são inventados.
+- Os controles de expressões estão no início do painel. O seletor de pessoas e partes do corpo continua disponível abaixo.
+
+### Ativar expressões
+
+Inicie o Focus, ative OSC no VRChat e selecione **Automático** ou **Manual** no painel de face tracking. Reative OSC ou recarregue o avatar para confirmar sua identidade via `/avatar/change`. O modo manual também funciona sem captura de imagem, desde que o jogo e OSC estejam disponíveis.
+
+Avatares com canais VRCFaceTracking **v2** expostos no catálogo OSC recebem boca, sobrancelhas, pálpebras e olhar automaticamente. O app usa apenas canais existentes, com suporte a Float e Bool binário; os olhos v2 acompanham o mesmo movimento suavizado enviado pelo OSC de olhar. Para menus personalizados, use **Configurar reações** e informe os valores reais do avatar. Coração gráfico nos olhos exige que o avatar já possua esse efeito.
+
+O Focus não cria blendshapes ausentes. Não use MimoTrack ou outro emissor simultaneamente nos mesmos canais, pois as saídas podem disputar o movimento. A porta de retorno 9001 não é tomada de outro programa: se ocupada, o painel informa e suspende as expressões.
+
+O modo automático descarta dados antigos, exige persistência antes de reagir e retorna ao neutro ao perder pistas. Pausar/fechar libera os canais que o app ativou. A análise facial é limitada aos alvos selecionados, com recortes de até 384 pixels, fila do quadro mais recente e intervalo adaptativo.
+
+**Limite:** avatares anime, rostos pequenos e oclusos podem não ser reconhecidos. Isso é animação estimada; não lê seus olhos ou sua expressão real dentro do Quest. [Validação desta versão](docs/VALIDACAO-0.4.md).
+
+### Seleção de foco preservada
+
+Cada foco possui seletores de pessoa, categoria e parte do corpo. O foco padrão mantém uma pessoa por vez. “Olhos independentes” permite escolher um destino diferente por olho, inclusive pessoas diferentes. IDs são temporários e locais, sem identificar contas ou jogadores. O acompanhamento entre inferências usa fluxo óptico.
+
+## Novidades 0.2.0
+
+### Esqueleto visual
+
+**Entender corpo e cabeça** adiciona o Pose Landmarker Lite: 33 pontos do
+corpo (rosto, ombros, cotovelos, punhos, quadril, joelhos, tornozelos e pés).
+O detector de mãos adiciona 21 pontos por mão, incluindo as articulações dos
+cinco dedos. **Mostrar esqueleto e dedos** desenha os ossos na prévia;
+desligar somente o desenho mantém a análise ativa.
+
+Cabeça, pescoço, peito e centro do quadril recebem centros derivados. Quadril
+é a referência aproximada para a região dos glúteos: o modelo não segmenta
+glúteos ou seios individualmente. Pontos ocultos ou com baixa confiança são
+descartados. Cabeça confiável refina o destino do olhar e acompanha o fluxo
+óptico até a próxima atualização do esqueleto. Sem pontos suficientes, volta
+ao detector de pessoas. Não controla seu corpo nem publica rastreadores.
+
+Corpo é analisado somente no recorte da pessoa em foco, até aproximadamente
+3 Hz, na mesma thread de percepção com orçamento adaptativo; o desenho
+continua leve. Esse esqueleto é uma estimativa da imagem, sem conhecimento
+dos ossos reais do avatar remoto. A precisão em avatares anime precisa de
+teste dentro do jogo.
+
+- Captura e acompanhamento óptico em até 30 Hz, com detector separado em
+  6/10/15 Hz e redução automática do ritmo se a inferência pesar.
+- Seleção inicial com permanência de 0,18 s; troca de pessoa continua em
+  0,65 s para evitar saltos. A suavização padrão passou de 180 para 70 ms.
+- Detecção **experimental** de mãos usando MediaPipe local: coração com duas
+  mãos, paz, palma aberta e mão próxima do centro da câmera. Olhar para as
+  mãos pode ser desligado sem desligar o acompanhamento de pessoas.
+- Gestos rodam em outra thread, até 5 Hz, com limite adaptativo de trabalho.
+  A fila mantém somente o quadro mais recente. Não usa webcam, nuvem ou LLM.
+
+Abra **Configurar reações**, escolha seu avatar e associe cada gesto ao
+parâmetro de expressão existente, informando valores para ativar e liberar.
+Para olhos de coração, o avatar precisa já ter esse efeito e expor seu
+controle no OSC. O catálogo mostra os nomes reais, inclusive prefixos VRCFury.
+O app não sabe qual número de um seletor significa coração; consulte o menu
+ou Animator do avatar. Salvar ativa as reações para o avatar selecionado.
+
+Depois de salvar, reative o OSC ou recarregue o avatar para o VRChat emitir
+`/avatar/change`. Sem o ID confirmado, o programa aguarda. A porta UDP 9001
+só é usada quando as reações estão ligadas. Se outro app OSC já a usa, as
+reações ficam suspensas e o olhar continua. Nenhuma configuração desse outro
+app é alterada. Pausar, desativar ou fechar libera o parâmetro configurado.
+
+O reconhecimento de coração usa geometria conservadora dos pontos de duas
+mãos, não um classificador treinado de coração. Avatares anime, dedos pequenos,
+oclusões e iluminação podem falhar. Proximidade é somente na imagem: não
+detecta toque físico e não garante a identidade de quem gesticulou.
+Validação visual das reações e desempenho dentro do headset ainda pendentes.
+
 O **GatoFocus VR** analisa a imagem do jogo, escolhe um avatar próximo ao centro da visão e envia uma direção de olhar pelo OSC oficial do VRChat. Mantém **um alvo por vez**, acompanha seu movimento e exige um breve tempo de foco antes de trocar de pessoa.
 
 **Versão inicial de testes para Windows 10/11 x64.** O detector reconhece pessoas; avatares muito estilizados, pequenos, parcialmente ocultos ou sem forma humana podem não ser reconhecidos. Não é medição dos seus olhos reais nem reconhecimento da identidade dos jogadores.
@@ -10,13 +88,13 @@ O **GatoFocus VR** analisa a imagem do jogo, escolhe um avatar próximo ao centr
 
 ## Baixar e abrir
 
-1. Baixe o ZIP nas [Releases](https://github.com/GABRIELMSORENSEN/GatoFocus-VR/releases).
-2. Extraia a pasta inteira e abra **Iniciar GatoFocus.cmd** ou **GatoFocusVR.exe**.
+1. Baixe o executável Windows x64 nas [Releases](https://github.com/GABRIELMSORENSEN/GatoFocus-VR/releases).
+2. Abra **GatoFocusVR-0.4.0-Windows-x64.exe**. Não precisa instalar Python.
 3. No VRChat, ative **Menu de ações → Opções → OSC → Ativado**. O avatar precisa ter olhos/eye-look configurados.
 4. Escolha a fonte e clique em **Iniciar rastreamento**.
-5. Mantenha um avatar próximo ao centro por aproximadamente 0,65 segundo. O retângulo verde mostra o único alvo acompanhado.
+5. Mantenha um avatar próximo ao centro por aproximadamente 0,18 segundo; a primeira detecção acrescenta seu intervalo de análise. O retângulo verde mostra o único alvo acompanhado.
 
-O modelo já está incluído no ZIP. Não há conta, API paga nem download de modelo durante o uso.
+Os modelos já estão incluídos no executável. Não há conta, API paga nem download de modelo durante o uso.
 
 ## PC agora, Quest depois
 
@@ -32,7 +110,7 @@ No modo PC, a conversão para ângulos usa uma estimativa inicial de 60° de cam
 ## Controles
 
 - **Iniciar/Pausar:** inicia ou interrompe captura e envio. Fechar encerra o processo; minimizar mantém o trabalho.
-- **Leve · 6 Hz:** padrão. Também há 10 e 15 análises por segundo. O olhar é suavizado e enviado em até 30 Hz quando há alvo e o VRChat está escutando OSC.
+- **Equilibrado · 10 Hz:** padrão para novas configurações. Também há 6 e 15 análises por segundo. Captura, acompanhamento entre detecções e envio do olhar chegam a 30 Hz, sem exigir uma inferência pesada a cada quadro.
 - **Área de foco:** limita a região em que uma nova pessoa pode ser escolhida.
 - **Detecção:** mais sensível ajuda em avatares difíceis, mas pode aumentar falsos positivos.
 - **Evitar troca de pessoa:** mantém o alvo atual enquanto ele continuar associado visualmente.
@@ -75,7 +153,7 @@ Para validar e empacotar:
 .\.venv\Scripts\python scripts/build.py
 ```
 
-O setup verifica hashes SHA-256 das dependências em `assets/dependencies.json`. A compilação gera um ZIP portátil em `release/`.
+O setup verifica hashes SHA-256 das dependências em `assets/dependencies.json`. A compilação gera um EXE portátil em `build-output/release/`. Defina `GATOFOCUS_BUILD_ROOT` para escolher outro disco de compilação.
 
 ## Arquitetura e fontes
 
@@ -83,7 +161,8 @@ O setup verifica hashes SHA-256 das dependências em `assets/dependencies.json`.
 - `gatofocus/capture.py`: captura SteamVR ou somente a janela do processo VRChat.
 - `gatofocus/vision.py`: YOLOX, associação por geometria/aparência e seleção temporal do alvo.
 - `gatofocus/engine.py`: análise limitada, supervisão de frames e envio suavizado.
-- `gatofocus/osc.py`: somente `/tracking/eye/CenterPitchYaw` em `127.0.0.1:9000`.
+- `gatofocus/osc.py`: olhar central ou por olho e parâmetros faciais catalogados, em `127.0.0.1:9000`.
+- `gatofocus/face.py`, `expressions.py`, `eye_motion.py`: rosto percebido, reações estimadas e estabilização ocular.
 - `gatofocus/ui.py` e `annotation_ui.py`: painel e exemplos locais.
 
 Referências oficiais: [VRChat OSC Eye Tracking](https://docs.vrchat.com/docs/osc-eye-tracking), [Valve OpenVR](https://github.com/ValveSoftware/openvr), [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX), [Windows Capture](https://github.com/NiiightmareXD/windows-capture).

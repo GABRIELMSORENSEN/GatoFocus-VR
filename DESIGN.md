@@ -96,6 +96,30 @@ Falar em estimativa, candidato e exemplo. Coletar exemplos não é anunciado com
 
 ## Do's and Don'ts
 
+## Atualização 0.2
+
+Mantém tema, tipografia e prévia existentes. O painel lateral tem rolagem para
+alcançar as opções de gestos em janelas menores. `reaction_ui.py` reutiliza
+os tokens em um editor separado; listas nativas ttk aceitam teclado e filtro.
+Gestos e reações têm estados separados: perceber mãos não significa que uma
+expressão foi configurada ou confirmada visualmente no avatar.
+O ritmo de análise continua 6/10/15 Hz; captura e fluxo chegam a 30 Hz.
+Contratos funcionais e parâmetros ficam em `UX-CONTRACT.md`.
+
+## Atualização 0.3
+
+Três seletores de alvo moram no painel lateral: foco combinado e alvo por olho.
+O switch de olhos independentes sinaliza que os dois olhos podem divergir; o
+menulist mostra pessoa e parte do corpo em português. A prévia desenha todos
+os esqueletos visíveis da seleção com o azul do tema, preservando o retângulo
+verde do alvo central. O usuário escolhe manualmente os destinos; não há
+inferência de intenção ou identidade.
+
+O esqueleto corporal usa azul do tema e as mãos usam âmbar. Somente pontos
+visíveis e confiáveis são conectados. Cabeça, peito e quadril têm rótulos;
+corpo e dedos podem ser ocultados sem alterar a análise. O controle da análise
+corporal fica separado dos gestos para permitir reduzir processamento.
+
 - **Do:** mostrar por que a captura aguarda e qual fonte está selecionada.
 - **Do:** manter desenho e alvo consistentes ao redimensionar.
 - **Don't:** chamar UDP enviado de confirmação visual no avatar.
